@@ -784,6 +784,12 @@ whose tensors are split over `devices` (crate `burn-shard`).
 - Fix bilinear `grid_sample_2d` on CubeCL backends reading the wrong y coordinates when the grid's
   last dimension is not contiguous, such as a `[N, 2, H, W]` flow field permuted to `[N, H, W, 2]`.
 
+#### Hypotenuse
+
+- Fix `hypot` returning NaN instead of infinity when either input is infinite on backends that use
+  the default decomposition, such as CubeCL backends. As in C, `hypot` with an infinite input now
+  returns infinity even when the other input is NaN.
+
 #### Integer arithmetic overflow
 
 - Wrap integer arithmetic on overflow on Flex, as release builds and CubeCL backends already did.
