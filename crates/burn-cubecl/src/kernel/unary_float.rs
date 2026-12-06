@@ -189,9 +189,11 @@ pub(crate) mod unary_basic {
                 BasicFloatUnaryKind::Erf => Vector::erf(input),
                 BasicFloatUnaryKind::Recip => Vector::recip(input),
                 BasicFloatUnaryKind::ArcCos => Vector::acos(input),
-                BasicFloatUnaryKind::ArcCosh => Vector::acosh(input),
-                BasicFloatUnaryKind::ArcSin => Vector::asin(input),
-                BasicFloatUnaryKind::ArcSinh => Vector::asinh(input),
+                BasicFloatUnaryKind::ArcCosh => acosh_vector(input),
+                BasicFloatUnaryKind::ArcSin => {
+                    select_many(Vector::is_nan(input), input, Vector::asin(input))
+                }
+                BasicFloatUnaryKind::ArcSinh => asinh_vector(input),
                 BasicFloatUnaryKind::ArcTan => Vector::atan(input),
                 BasicFloatUnaryKind::ArcTanh => Vector::atanh(input),
                 BasicFloatUnaryKind::Gelu => {
@@ -223,6 +225,58 @@ pub(crate) mod unary_basic {
                 }
             }
         }
+    }
+
+    /// Above this magnitude `sqrt(x * x + 1)` rounds to `|x|` in f32 and f64, so `asinh` and
+    /// `acosh` equal `ln(2|x|)`.
+    const ASINH_ACOSH_LARGE: f64 = 268_435_456.0; // 2^28
+    /// Below this magnitude `asinh(x)` rounds to `x` in f32 and f64.
+    const ASINH_SMALL: f64 = 1.0 / 4096.0; // 2^-12
+
+    /// `asinh` with NaN propagation and no overflow or underflow at the ends of the range. Some
+    /// targets (Mesa Vulkan drivers for example) lower `asinh` to `ln(x + sqrt(x * x + 1))`, which
+    /// returns 0 for NaN, overflows to inf once `x * x` does and rounds tiny inputs to 0. Computed in
+    /// at least f32 so f16 inputs do not overflow at `|x| > 256`.
+    #[cube]
+    fn asinh_vector<F: Float, N: Size>(input: Vector<F, N>) -> Vector<F, N> {
+        let dtype = elem_type_of::<F>().comptime();
+        let define!(C) = comptime!(match dtype {
+            ElemType::Float(cubecl::ir::FloatKind::F64) => dtype,
+            _ => ElemType::Float(cubecl::ir::FloatKind::F32),
+        });
+
+        let x = Vector::<C, N>::cast_from(input);
+        let abs = Vector::abs(x);
+        let large = abs.greater_than(&Vector::new(<C as Float>::new(ASINH_ACOSH_LARGE)));
+        let small = abs.less_than(&Vector::new(<C as Float>::new(ASINH_SMALL)));
+        let ln_2 = Vector::<C, N>::new(<C as Float>::new(core::f64::consts::LN_2));
+
+        let large_abs = Vector::ln(abs) + ln_2;
+        let large_y = select_many(x.less_than(&Vector::zero()), -large_abs, large_abs);
+        let y = select_many(large, large_y, Vector::asinh(x));
+        let y = select_many(small, x, y);
+        let y = select_many(Vector::is_nan(x), x, y);
+        Vector::<F, N>::cast_from(y)
+    }
+
+    /// `acosh` with NaN propagation and no overflow for large inputs. See [`asinh_vector`].
+    #[cube]
+    fn acosh_vector<F: Float, N: Size>(input: Vector<F, N>) -> Vector<F, N> {
+        let dtype = elem_type_of::<F>().comptime();
+        let define!(C) = comptime!(match dtype {
+            ElemType::Float(cubecl::ir::FloatKind::F64) => dtype,
+            _ => ElemType::Float(cubecl::ir::FloatKind::F32),
+        });
+
+        let x = Vector::<C, N>::cast_from(input);
+        let large = x.greater_than(&Vector::new(<C as Float>::new(ASINH_ACOSH_LARGE)));
+        let ln_2 = Vector::<C, N>::new(<C as Float>::new(core::f64::consts::LN_2));
+        let nan = Vector::<C, N>::new(<C as Float>::new(f64::NAN));
+
+        let y = select_many(large, Vector::ln(x) + ln_2, Vector::acosh(x));
+        // Out of the domain, including NaN.
+        let y = select_many(x.greater_equal(&Vector::one()), y, nan);
+        Vector::<F, N>::cast_from(y)
     }
 
     impl FloatUnaryOpFamily for BasicFloatUnary {

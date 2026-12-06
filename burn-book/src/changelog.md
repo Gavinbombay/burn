@@ -792,6 +792,12 @@ whose tensors are split over `devices` (crate `burn-shard`).
   accepts only signed integer types; and `cumsum` and `cumprod` for every integer type.
   ([#6455](https://github.com/tracel-ai/burn/pull/6455), [#6481](https://github.com/tracel-ai/burn/pull/6481))
 
+#### Inverse trigonometric functions
+
+- `asin`, `asinh` and `acosh` on CubeCL backends now return NaN for NaN inputs, and `asinh` and
+  `acosh` no longer overflow to infinity for large inputs (about `1e20` and up in f32) or round tiny
+  `asinh` inputs to zero. Mesa Vulkan drivers were affected.
+
 #### Mask filling
 
 - Fix `mask_fill` gradients not being reduced to the input shape when the input is broadcast to a

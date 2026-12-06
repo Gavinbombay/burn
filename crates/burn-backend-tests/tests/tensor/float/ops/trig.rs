@@ -205,6 +205,72 @@ fn should_support_acosh_ops() {
 }
 
 #[test]
+fn inverse_trig_ops_propagate_nan() {
+    let tensor = TestTensor::<1>::from([f32::NAN]);
+
+    for (name, output) in [
+        ("asin", tensor.clone().asin()),
+        ("asinh", tensor.clone().asinh()),
+        ("acosh", tensor.acosh()),
+    ] {
+        let values = output.into_data().convert::<f32>();
+        assert!(
+            values.as_slice::<f32>().unwrap()[0].is_nan(),
+            "{name}(NaN) should be NaN"
+        );
+    }
+}
+
+fn is_half_precision() -> bool {
+    matches!(
+        <FloatElem as burn_tensor::Element>::dtype(),
+        burn_tensor::DType::F16 | burn_tensor::DType::BF16
+    )
+}
+
+fn assert_relative_eq(name: &str, x: f32, actual: f32, expected: f32) {
+    assert!(
+        (actual - expected).abs() <= 1e-3 * expected.abs(),
+        "{name}({x}) = {actual}, expected {expected}"
+    );
+}
+
+#[test]
+fn asinh_acosh_large_inputs_do_not_overflow() {
+    // `x * x` overflows past about 1.8e19 in f32 and 256 in f16.
+    let large = if is_half_precision() {
+        1.0e4_f32
+    } else {
+        1.0e30
+    };
+    let tensor = TestTensor::<1>::from([large, -large]);
+
+    let asinh = tensor.clone().asinh().into_data().convert::<f32>();
+    let asinh = asinh.as_slice::<f32>().unwrap();
+    assert_relative_eq("asinh", large, asinh[0], large.asinh());
+    assert_relative_eq("asinh", -large, asinh[1], (-large).asinh());
+
+    let acosh = tensor.acosh().into_data().convert::<f32>();
+    let acosh = acosh.as_slice::<f32>().unwrap();
+    assert_relative_eq("acosh", large, acosh[0], large.acosh());
+    assert!(acosh[1].is_nan(), "acosh({}) should be NaN", -large);
+}
+
+#[test]
+fn asinh_keeps_tiny_inputs() {
+    if is_half_precision() {
+        return;
+    }
+    let inputs = [1.0e-6_f32, -1.0e-6, 1.0e-20];
+    let tensor = TestTensor::<1>::from(inputs);
+
+    let output = tensor.asinh().into_data().convert::<f32>();
+    for (&actual, x) in output.as_slice::<f32>().unwrap().iter().zip(inputs) {
+        assert_relative_eq("asinh", x, actual, x.asinh());
+    }
+}
+
+#[test]
 fn should_support_atanh_ops() {
     let data = TensorData::from([[0.0, 0.5, 0.707107], [-0.5, -0.707107, -0.9]]);
     let tensor = TestTensor::<2>::from_data(data, &Default::default());
