@@ -784,6 +784,11 @@ whose tensors are split over `devices` (crate `burn-shard`).
 - Fix bilinear `grid_sample_2d` on CubeCL backends reading the wrong y coordinates when the grid's
   last dimension is not contiguous, such as a `[N, 2, H, W]` flow field permuted to `[N, H, W, 2]`.
 
+#### Hyperbolic functions
+
+- `cosh` and `sinh` on CubeCL backends no longer return infinity for inputs whose result is still
+  finite (`88.72 < |x| < 89.41` in f32). Mesa Vulkan drivers were affected.
+
 #### Integer arithmetic overflow
 
 - Wrap integer arithmetic on overflow on Flex, as release builds and CubeCL backends already did.

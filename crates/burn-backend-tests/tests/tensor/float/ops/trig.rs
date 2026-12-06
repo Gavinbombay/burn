@@ -111,6 +111,31 @@ fn should_support_sinh_ops() {
 }
 
 #[test]
+fn cosh_sinh_do_not_overflow_below_the_finite_limit() {
+    // `exp(|x|)` overflows about `ln(2)` before `cosh` and `sinh` do.
+    let x = match <FloatElem as burn_tensor::Element>::dtype() {
+        burn_tensor::DType::F16 => 11.5_f32,
+        _ => 89.0,
+    };
+    let tensor = TestTensor::<1>::from([x, -x]);
+
+    let cosh = tensor.clone().cosh().into_data().convert::<f32>();
+    let sinh = tensor.sinh().into_data().convert::<f32>();
+    let expected = [
+        ("cosh", x, cosh.as_slice::<f32>().unwrap()[0], x.cosh()),
+        ("cosh", -x, cosh.as_slice::<f32>().unwrap()[1], x.cosh()),
+        ("sinh", x, sinh.as_slice::<f32>().unwrap()[0], x.sinh()),
+        ("sinh", -x, sinh.as_slice::<f32>().unwrap()[1], -x.sinh()),
+    ];
+    for (name, input, actual, reference) in expected {
+        assert!(
+            (actual - reference).abs() <= 1e-3 * reference.abs(),
+            "{name}({input}) = {actual}, expected {reference}"
+        );
+    }
+}
+
+#[test]
 fn should_support_tan_ops() {
     let data = TensorData::from([[0.0, 1.0, 2.0], [3.0, 4.0, 5.0]]);
     let tensor = TestTensor::<2>::from_data(data, &Default::default());

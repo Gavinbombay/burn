@@ -179,8 +179,8 @@ pub(crate) mod unary_basic {
                 BasicFloatUnaryKind::Cos => Vector::cos(input),
                 BasicFloatUnaryKind::Sin => Vector::sin(input),
                 BasicFloatUnaryKind::Tan => Vector::tan(input),
-                BasicFloatUnaryKind::Cosh => Vector::cosh(input),
-                BasicFloatUnaryKind::Sinh => Vector::sinh(input),
+                BasicFloatUnaryKind::Cosh => cosh_sinh_vector(input, false),
+                BasicFloatUnaryKind::Sinh => cosh_sinh_vector(input, true),
                 BasicFloatUnaryKind::Tanh => Vector::tanh(input),
                 BasicFloatUnaryKind::Round => Vector::round(input),
                 BasicFloatUnaryKind::Floor => Vector::floor(input),
@@ -223,6 +223,45 @@ pub(crate) mod unary_basic {
                 }
             }
         }
+    }
+
+    /// `e^2 / 2`. Subtracting 2, which is exact, keeps the rounding of the shifted argument small.
+    const COSH_SINH_LARGE_SCALE: f64 = 3.694_528_049_465_325;
+
+    /// `cosh` or `sinh` without overflow just below the largest finite result. Some targets (Mesa
+    /// Vulkan drivers for example) compute them from `exp(|x|)`, which overflows about `ln(2)` before
+    /// the result does (`88.72 < |x| < 89.41` in f32). Near that limit both equal `exp(|x|) / 2`,
+    /// computed here as `exp(|x| - 2) * e^2 / 2`. Computed in at least f32, so f16 inputs get the
+    /// same range.
+    #[cube]
+    fn cosh_sinh_vector<F: Float, N: Size>(
+        input: Vector<F, N>,
+        #[comptime] is_sinh: bool,
+    ) -> Vector<F, N> {
+        let dtype = elem_type_of::<F>().comptime();
+        let define!(C) = comptime!(match dtype {
+            ElemType::Float(cubecl::ir::FloatKind::F64) => dtype,
+            _ => ElemType::Float(cubecl::ir::FloatKind::F32),
+        });
+        // Slightly below `ln(C::MAX)`, where `exp(-|x|)` is far below the precision of `C`.
+        let threshold = comptime!(match dtype {
+            ElemType::Float(cubecl::ir::FloatKind::F64) => 709.0,
+            _ => 88.0,
+        });
+
+        let x = Vector::<C, N>::cast_from(input);
+        let abs = Vector::abs(x);
+        let large_abs = Vector::exp(abs - Vector::new(<C as Float>::new(2.0)))
+            * Vector::new(<C as Float>::new(COSH_SINH_LARGE_SCALE));
+        let large = abs.greater_than(&Vector::new(<C as Float>::new(threshold)));
+
+        let y = if comptime![is_sinh] {
+            let large_y = select_many(x.less_than(&Vector::zero()), -large_abs, large_abs);
+            select_many(large, large_y, Vector::sinh(x))
+        } else {
+            select_many(large, large_abs, Vector::cosh(x))
+        };
+        Vector::<F, N>::cast_from(y)
     }
 
     impl FloatUnaryOpFamily for BasicFloatUnary {
