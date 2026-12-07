@@ -1158,7 +1158,20 @@ comparison_op!(greater_equal, Vector::<C, N>::greater_equal);
 comparison_op!(lower, Vector::<C, N>::less_than);
 comparison_op!(lower_equal, Vector::<C, N>::less_equal);
 
-binary_func!(powf, Vector::<C, N>::powf, Float);
+binary_func!(powf, powf_ieee::<C, N>, Float);
+
+/// `powf` returning 1 wherever IEEE 754 `pow` does: `x^±0` and `1^y` for any `x`/`y` (NaN
+/// included), and `(-1)^±inf`. Some targets lower `powf` to `exp2(y * log2(x))` (GLSL `pow` on
+/// Vulkan), which yields NaN for these inputs.
+#[cube]
+fn powf_ieee<C: Float, N: Size>(lhs: Vector<C, N>, rhs: Vector<C, N>) -> Vector<C, N> {
+    let one = Vector::new(C::new(1.0));
+    let is_one = rhs
+        .equal(&Vector::zero())
+        .or(lhs.equal(&one))
+        .or(lhs.equal(&-one).vec_and(Vector::is_inf(rhs)));
+    select_many(is_one, one, Vector::powf(lhs, rhs))
+}
 
 #[cube]
 fn powi<C: Float, N: Size>(

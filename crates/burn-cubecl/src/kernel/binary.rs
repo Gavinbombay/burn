@@ -125,19 +125,19 @@ impl<T: Numeric, N: Size> BinaryOp<T, N> for PowOp {
                     cubecl::ir::FloatKind::F16 => {
                         let lhs = <Vector<f16, N> as Cast>::__expand_cast_from(scope, lhs);
                         let rhs = <Vector<f16, N> as Cast>::__expand_cast_from(scope, rhs);
-                        let out = Vector::__expand_powf(scope, lhs, rhs);
+                        let out = powf_ieee::expand::<f16, N>(scope, lhs, rhs);
                         return <Vector<T, N> as Cast>::__expand_cast_from(scope, out);
                     }
                     cubecl::ir::FloatKind::BF16 => {
                         let lhs = <Vector<bf16, N> as Cast>::__expand_cast_from(scope, lhs);
                         let rhs = <Vector<bf16, N> as Cast>::__expand_cast_from(scope, rhs);
-                        let out = Vector::__expand_powf(scope, lhs, rhs);
+                        let out = powf_ieee::expand::<bf16, N>(scope, lhs, rhs);
                         return <Vector<T, N> as Cast>::__expand_cast_from(scope, out);
                     }
                     cubecl::ir::FloatKind::F64 => {
                         let lhs = <Vector<f64, N> as Cast>::__expand_cast_from(scope, lhs);
                         let rhs = <Vector<f64, N> as Cast>::__expand_cast_from(scope, rhs);
-                        let out = Vector::__expand_powf(scope, lhs, rhs);
+                        let out = powf_ieee::expand::<f64, N>(scope, lhs, rhs);
                         return <Vector<T, N> as Cast>::__expand_cast_from(scope, out);
                     }
                     _ => {}
@@ -146,10 +146,23 @@ impl<T: Numeric, N: Size> BinaryOp<T, N> for PowOp {
 
             let lhs = <Vector<f32, N> as Cast>::__expand_cast_from(scope, lhs);
             let rhs = <Vector<f32, N> as Cast>::__expand_cast_from(scope, rhs);
-            let out = Vector::__expand_powf(scope, lhs, rhs);
+            let out = powf_ieee::expand::<f32, N>(scope, lhs, rhs);
             return <Vector<T, N> as Cast>::__expand_cast_from(scope, out);
         })
     }
+}
+
+/// `powf` returning 1 wherever IEEE 754 `pow` does: `x^±0` and `1^y` for any `x`/`y` (NaN
+/// included), and `(-1)^±inf`. Some targets lower `powf` to `exp2(y * log2(x))` (GLSL `pow` on
+/// Vulkan), which yields NaN for these inputs.
+#[cube]
+pub(crate) fn powf_ieee<F: Float, N: Size>(lhs: Vector<F, N>, rhs: Vector<F, N>) -> Vector<F, N> {
+    let one = Vector::new(F::new(1.0));
+    let is_one = rhs
+        .equal(&Vector::zero())
+        .or(lhs.equal(&one))
+        .or(lhs.equal(&-one).vec_and(Vector::is_inf(rhs)));
+    select_many(is_one, one, Vector::powf(lhs, rhs))
 }
 
 #[cube]

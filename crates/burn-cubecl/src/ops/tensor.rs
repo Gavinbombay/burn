@@ -5,7 +5,7 @@ use crate::kernel::matmul::{MatmulStrategy, matmul};
 use crate::kernel::prng::{random_bernoulli, random_normal, random_uniform};
 use crate::kernel::unary_basic::BasicFloatUnaryKind;
 use crate::kernel::{
-    self, FloatUnaryOp, FloatUnaryOpFamily, launch_unary_float, reduce, unary_basic,
+    self, FloatUnaryOp, FloatUnaryOpFamily, launch_unary_float, powf_ieee, reduce, unary_basic,
 };
 use burn_backend::RandomKey;
 use burn_backend::cubecl::dtype_to_storage_type;
@@ -571,7 +571,7 @@ impl FloatTensorOps<Self> for CubeBackend {
             type Options = InputScalar;
 
             fn execute(input: Vector<F, N>, options: &Self::Options) -> Vector<F, N> {
-                Vector::powf(input, Vector::new(options.get::<F>()))
+                powf_ieee(input, Vector::new(options.get::<F>()))
             }
         }
 

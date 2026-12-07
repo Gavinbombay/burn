@@ -115,3 +115,57 @@ fn should_support_powf_scalar_tensor() {
     let _cos = freqs.clone().cos();
     let _sin = freqs.sin();
 }
+
+#[test]
+fn should_support_powf_ieee_special_cases() {
+    // IEEE 754 `pow` returns 1 for `x^±0`, `1^y` and `(-1)^±inf`, even when the other operand is
+    // NaN or infinite.
+    let device = Default::default();
+    let base = TestTensor::<1>::from_data(
+        [
+            0.0,
+            -0.0,
+            f32::NAN,
+            f32::INFINITY,
+            1.0,
+            1.0,
+            1.0,
+            -1.0,
+            -1.0,
+        ],
+        &device,
+    );
+    let exp = TestTensor::<1>::from_data(
+        [
+            0.0,
+            -0.0,
+            0.0,
+            0.0,
+            f32::NAN,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+        ],
+        &device,
+    );
+    let expected = TensorData::from([1.0; 9]);
+
+    base.clone()
+        .powf(exp.clone())
+        .into_data()
+        .assert_approx_eq::<FloatElem>(&expected, Tolerance::default());
+
+    // Inside an elementwise chain, so fusion backends go through the fused kernel.
+    base.add_scalar(0.0)
+        .powf(exp.mul_scalar(1.0))
+        .mul_scalar(1.0)
+        .into_data()
+        .assert_approx_eq::<FloatElem>(&expected, Tolerance::default());
+
+    // Scalar exponent path.
+    TestTensor::<1>::ones([2], &device)
+        .powf_scalar(f32::NAN)
+        .into_data()
+        .assert_approx_eq::<FloatElem>(&TensorData::from([1.0; 2]), Tolerance::default());
+}

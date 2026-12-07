@@ -920,6 +920,10 @@ own a random generator.
 - Correct scalar powers with integer exponents.
   ([#6058](https://github.com/tracel-ai/burn/pull/6058))
 
+- Fix float `powf` and `powf_scalar` returning NaN on CubeCL backends where IEEE 754 gives 1:
+  `x^0` for any `x` (including 0, NaN and infinity), `1^y` for any `y` (including NaN), and
+  `(-1)^±inf`. This affected Vulkan, among others.
+
 #### Tensor reductions
 
 - Integer `argmax`, `argmin`, `argtopk`, `max_dim_with_indices`, `min_dim_with_indices`, and
