@@ -166,15 +166,40 @@ pub(crate) mod unary_basic {
                 BasicFloatUnaryKind::Sqrt => Vector::sqrt(input),
                 BasicFloatUnaryKind::Abs => Vector::abs(input),
                 BasicFloatUnaryKind::Sign => {
-                    let zero = Vector::zero();
+                    // Read the sign from the bit pattern instead of comparing against zero:
+                    // GPUs that flush subnormals to zero make `x > 0` false for a positive
+                    // subnormal, which would return 0 instead of 1.
+                    let dtype = elem_type_of::<F>().comptime();
+                    let is_f64 =
+                        comptime!(matches!(dtype, ElemType::Float(cubecl::ir::FloatKind::F64)));
+                    let define!(C) = comptime!(match is_f64 {
+                        true => dtype,
+                        false => ElemType::Float(cubecl::ir::FloatKind::F32),
+                    });
+                    let define!(U) = comptime!(match is_f64 {
+                        true => ElemType::UInt(cubecl::ir::UIntKind::U64),
+                        false => ElemType::UInt(cubecl::ir::UIntKind::U32),
+                    });
+                    let (sign_bit, inf_bits) = comptime!(match is_f64 {
+                        true => (1u64 << 63, f64::INFINITY.to_bits()),
+                        false => (1u64 << 31, f32::INFINITY.to_bits() as u64),
+                    });
+
+                    let bits = Vector::<U, N>::reinterpret(Vector::<C, N>::cast_from(input));
+                    let sign_mask = Vector::<U, N>::new(U::cast_from(sign_bit));
+                    let magnitude_mask = Vector::<U, N>::new(U::cast_from(sign_bit - 1));
+                    let magnitude = bits & magnitude_mask;
+
+                    // Both zeros and NaN map to 0.
+                    let is_zero = magnitude.equal(&Vector::zero());
+                    let is_nan = magnitude.greater_than(&Vector::new(U::cast_from(inf_bits)));
+                    let is_negative = (bits & sign_mask).not_equal(&Vector::zero());
+
                     let one = Vector::one();
                     let minus_one = Vector::new(F::new(-1.0));
+                    let sign = select_many(is_negative, minus_one, one);
 
-                    let is_positive = input.greater_than(&zero);
-                    let is_negative = input.less_than(&zero);
-                    let sign = select_many(is_negative, minus_one, zero);
-
-                    select_many(is_positive, one, sign)
+                    select_many(is_zero | is_nan, Vector::zero(), sign)
                 }
                 BasicFloatUnaryKind::Cos => Vector::cos(input),
                 BasicFloatUnaryKind::Sin => Vector::sin(input),

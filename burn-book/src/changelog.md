@@ -981,6 +981,12 @@ own a random generator.
 - Add `Tensor::round_to(decimals)` for rounding to a specified number of decimal places.
   ([#5842](https://github.com/tracel-ai/burn/pull/5842))
 
+#### Tensor sign
+
+- Fix `sign` returning 0 for subnormal floats on CubeCL GPUs that flush subnormals to zero, such
+  as WGPU on Intel. It now returns 1 or -1 for them, matching Flex.
+  ([issue #6746](https://github.com/tracel-ai/burn/issues/6746))
+
 #### Tensor slicing
 
 - Allow more CubeCL slices to share their source buffer, avoiding copies of KV-cache prefixes.

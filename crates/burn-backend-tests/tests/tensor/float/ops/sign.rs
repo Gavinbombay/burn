@@ -51,3 +51,17 @@ fn should_support_sign_ops_float_nan() {
     assert_eq!(output[0], 0.0);
     assert_eq!(output[1], 0.0);
 }
+
+#[test]
+fn should_support_sign_ops_float_subnormal() {
+    // Subnormal inputs are nonzero, so their sign is +-1. GPUs that flush
+    // subnormals to zero make `x > 0` false for them, which used to give 0.
+    // Kept in F32, since these values are not representable in narrower floats.
+    let data = TensorData::from([1.0e-38_f32, -1.0e-38, f32::MIN_POSITIVE / 2.0]);
+    let tensor = TestTensor::<1>::from_data(data, (&Default::default(), burn_tensor::DType::F32));
+
+    let output = tensor.sign().into_data().convert::<f32>();
+    let expected = TensorData::from([1.0, -1.0, 1.0]);
+
+    output.assert_eq(&expected, false);
+}
