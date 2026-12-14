@@ -763,8 +763,14 @@ pub trait IntTensorOps<B: Backend> {
     ///
     /// # Returns
     ///
-    /// The negated tensor.
+    /// The negated tensor. Unsigned values wrap, like `u32::wrapping_neg`.
     fn int_neg(tensor: IntTensor<B>) -> IntTensor<B> {
+        let dtype = tensor.dtype();
+        if dtype.is_uint() {
+            // -1 does not fit an unsigned dtype; its max value is -1 modulo 2^bits.
+            let minus_one = IntDType::from(dtype).max_value();
+            return Self::int_mul_scalar(tensor, Scalar::UInt(minus_one));
+        }
         Self::int_mul_scalar(tensor, (-1).into())
     }
 

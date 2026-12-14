@@ -876,6 +876,9 @@ whose tensors are split over `devices` (crate `burn-shard`).
   accepts only signed integer types; and `cumsum` and `cumprod` for every integer type.
   ([#6455](https://github.com/tracel-ai/burn/pull/6455), [#6481](https://github.com/tracel-ai/burn/pull/6481))
 
+- `neg` on unsigned integer tensors wraps on CubeCL backends, as it already did on Flex. It used to
+  panic because the default `int_neg` multiplied by a `-1` scalar that the unsigned dtype cannot hold.
+
 #### Integer ranges
 
 - `Tensor::arange` and `Tensor::arange_step` accept exclusive and inclusive ranges with integer
